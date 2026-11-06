@@ -7,12 +7,18 @@ const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 const SALT_ROUNDS = 10;
 
+// Emails are matched case-insensitively so "Ann@x.com" and "ann@x.com" are one account.
+const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
+const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0;
+
 // Register
 router.post('/register', (req, res) => {
-  const { name, email, password, confirmPassword } = req.body;
+  const { name, password, confirmPassword } = req.body ?? {};
+  const email = normalizeEmail(req.body?.email);
 
   // Validation
-  if (!name || !email || !password || !confirmPassword) {
+  if (typeof name !== 'string' || !name.trim() || !email ||
+      !isNonEmptyString(password) || !isNonEmptyString(confirmPassword)) {
     return res.status(400).json({ error: 'All fields are required' });
   }
 
@@ -25,7 +31,7 @@ router.post('/register', (req, res) => {
   }
 
   // Check if email already exists
-  db.get('SELECT id FROM users WHERE email = ?', [email], (err, row) => {
+  db.get('SELECT id FROM users WHERE LOWER(email) = ?', [email], (err, row) => {
     if (err) {
       return res.status(500).json({ error: 'Database error' });
     }
@@ -43,7 +49,7 @@ router.post('/register', (req, res) => {
       // Insert user
       db.run(
         'INSERT INTO users (name, email, password) VALUES (?, ?, ?)',
-        [name, email, hashedPassword],
+        [name.trim(), email, hashedPassword],
         function(err) {
           if (err) {
             return res.status(500).json({ error: 'Error creating user' });
@@ -58,7 +64,7 @@ router.post('/register', (req, res) => {
             message: 'User registered successfully',
             userId,
             email,
-            name,
+            name: name.trim(),
             token
           });
         }
@@ -69,15 +75,16 @@ router.post('/register', (req, res) => {
 
 // Login
 router.post('/login', (req, res) => {
-  const { email, password } = req.body;
+  const email = normalizeEmail(req.body?.email);
+  const password = req.body?.password;
 
   // Validation
-  if (!email || !password) {
+  if (!email || !isNonEmptyString(password)) {
     return res.status(400).json({ error: 'Email and password are required' });
   }
 
   // Find user by email
-  db.get('SELECT id, name, email, password FROM users WHERE email = ?', [email], (err, user) => {
+  db.get('SELECT id, name, email, password FROM users WHERE LOWER(email) = ?', [email], (err, user) => {
     if (err) {
       return res.status(500).json({ error: 'Database error' });
     }
