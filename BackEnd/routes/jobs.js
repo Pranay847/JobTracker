@@ -28,6 +28,11 @@ router.get('/', verifyToken, (req, res) => {
   const { status } = req.query;
   const userId = req.userId;
 
+  // ?status=a&status=b parses to an array, which sqlite binds as "a,b" and matches nothing
+  if (status !== undefined && typeof status !== 'string') {
+    return res.status(400).json({ error: 'status must be a single value' });
+  }
+
   let query = 'SELECT * FROM jobs WHERE userId = ?';
   const params = [userId];
 
