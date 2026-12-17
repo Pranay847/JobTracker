@@ -4,6 +4,25 @@ import { verifyToken } from '../middleware/auth.js';
 
 const router = express.Router();
 
+const VALID_STATUSES = ['applied', 'interviewing', 'rejected', 'offer'];
+const isBlank = (value) => typeof value !== 'string' || !value.trim();
+const isOptionalString = (value) => value === undefined || value === null || typeof value === 'string';
+
+// Returns an error message for an invalid create/update body, or null if it is valid.
+// Non-string fields used to reach .trim()/.toLowerCase() and surface as a 500.
+const validateJobBody = ({ company, title, status, applicationDate, notes }) => {
+  if (isBlank(company) || isBlank(title) || isBlank(status)) {
+    return 'Company, title, and status are required fields';
+  }
+  if (!VALID_STATUSES.includes(status.toLowerCase())) {
+    return 'Invalid status. Must be: Applied, Interviewing, Rejected, or Offer';
+  }
+  if (!isOptionalString(applicationDate) || !isOptionalString(notes)) {
+    return 'applicationDate and notes must be strings';
+  }
+  return null;
+};
+
 // Get all jobs for the authenticated user
 router.get('/', verifyToken, (req, res) => {
   const { status } = req.query;
@@ -29,20 +48,12 @@ router.get('/', verifyToken, (req, res) => {
 
 // Create a new job
 router.post('/', verifyToken, (req, res) => {
-  const { company, title, status, applicationDate, notes } = req.body;
+  const { company, title, status, applicationDate, notes } = req.body ?? {};
   const userId = req.userId;
 
-  if (!company || !title || !status) {
-    return res.status(400).json({ 
-      error: 'Company, title, and status are required fields' 
-    });
-  }
-
-  const validStatuses = ['applied', 'interviewing', 'rejected', 'offer'];
-  if (!validStatuses.includes(status.toLowerCase())) {
-    return res.status(400).json({ 
-      error: 'Invalid status. Must be: Applied, Interviewing, Rejected, or Offer' 
-    });
+  const validationError = validateJobBody(req.body ?? {});
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
   }
 
   const formattedStatus = status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
@@ -75,20 +86,12 @@ router.post('/', verifyToken, (req, res) => {
 // Update a job
 router.put('/:id', verifyToken, (req, res) => {
   const { id } = req.params;
-  const { company, title, status, applicationDate, notes } = req.body;
+  const { company, title, status, applicationDate, notes } = req.body ?? {};
   const userId = req.userId;
 
-  if (!company || !title || !status) {
-    return res.status(400).json({ 
-      error: 'Company, title, and status are required fields' 
-    });
-  }
-
-  const validStatuses = ['applied', 'interviewing', 'rejected', 'offer'];
-  if (!validStatuses.includes(status.toLowerCase())) {
-    return res.status(400).json({ 
-      error: 'Invalid status. Must be: Applied, Interviewing, Rejected, or Offer' 
-    });
+  const validationError = validateJobBody(req.body ?? {});
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
   }
 
   // Check if job exists and belongs to user
